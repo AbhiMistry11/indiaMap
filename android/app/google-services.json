@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1040750823301",
+    "project_id": "state-track-india-b041f",
+    "storage_bucket": "state-track-india-b041f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1040750823301:android:08d50e32c839a1c355a6ec",
+        "android_client_info": {
+          "package_name": "com.example.india_state_game2"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAEGx6A8FxbDZH02brQCsZL9ws1pMpUgiA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
