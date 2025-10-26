@@ -14,7 +14,7 @@ class GameScreen extends StatefulWidget {
 class _GameScreenState extends State<GameScreen> {
   final FirebaseService _service = FirebaseService();
   bool _wasActive = false;
-  String? _username;
+  String _username = 'Player'; // Default value
   bool _dialogShown = false;
 
   @override
@@ -22,15 +22,37 @@ class _GameScreenState extends State<GameScreen> {
     super.initState();
     final gp = context.read<GameProvider>();
     gp.loadDesc();
+    _loadUsername();
+  }
+
+  Future<void> _loadUsername() async {
+    // Try to get username from current user's profile
+    final user = _service.currentUser;
+    if (user != null && _username == 'Player') {
+      final name = await _service.getUserName(user.uid);
+      if (name != null && mounted) {
+        setState(() {
+          _username = name;
+        });
+        debugPrint('Loaded username from profile: $name');
+      }
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Get username from route arguments
-    if (_username == null) {
-      final args = ModalRoute.of(context)?.settings.arguments as Map?;
-      _username = args?['name'] ?? 'Player';
+    // Get username from route arguments (this takes priority)
+    final args = ModalRoute.of(context)?.settings.arguments as Map?;
+    if (args != null && args['name'] != null) {
+      final name = args['name'] as String;
+      debugPrint('Route arguments: $args');
+      debugPrint('Username from route: $name');
+      if (_username != name) {
+        setState(() {
+          _username = name;
+        });
+      }
     }
   }
 
@@ -58,16 +80,29 @@ class _GameScreenState extends State<GameScreen> {
             icon: const Icon(Icons.emoji_events),
             onPressed: () => Navigator.pushNamed(context, '/leaderboard'),
           ),
-          if (_username != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: Center(
-                child: Text(
-                  _username!,
-                  style: const TextStyle(fontWeight: FontWeight.w500),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.person, size: 16),
+                    const SizedBox(width: 4),
+                    Text(
+                      _username,
+                      style: const TextStyle(fontWeight: FontWeight.w500),
+                    ),
+                  ],
                 ),
               ),
             ),
+          ),
         ],
       ),
       body: Column(
@@ -108,11 +143,12 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   void _showGameOverDialog(GameProvider gp) {
+    final elapsed = 120 - gp.remainingSeconds;
+
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (context) {
-        final elapsed = 120 - gp.remainingSeconds;
         return AlertDialog(
           title: const Text('Game Over!'),
           content: Column(
@@ -124,6 +160,7 @@ class _GameScreenState extends State<GameScreen> {
                 style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
+              Text('Player: $_username'), // Show username in dialog
               Text('Time: ${elapsed}s'),
               Text('Lives Lost: ${3 - gp.lives}'),
               if (gp.wrongAnswers.isNotEmpty) ...[
@@ -158,28 +195,76 @@ class _GameScreenState extends State<GameScreen> {
             ),
             FilledButton.icon(
               onPressed: () async {
-                final uid = _service.currentUser?.uid ?? 'unknown';
+                // Ensure user is authenticated
+                var user = _service.currentUser;
+                if (user == null) {
+                  debugPrint('No user found, signing in anonymously...');
+                  user = await _service.signInAnon();
+                }
+
+                final uid = user?.uid ?? 'unknown';
+                final playerName = _username ?? 'Player';
+
+                debugPrint('=== SAVING SCORE ===');
+                debugPrint('UID: $uid');
+                debugPrint('Name: $playerName');
+                debugPrint('Score: ${gp.score}');
+                debugPrint('Time: $elapsed');
+
+                // Show loading indicator
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Row(
+                      children: [
+                        SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                          ),
+                        ),
+                        SizedBox(width: 16),
+                        Text('Saving score...'),
+                      ],
+                    ),
+                    duration: Duration(seconds: 2),
+                  ),
+                );
+
                 try {
                   await _service.saveScore(
                     uid: uid,
-                    name: _username ?? 'Player',
+                    name: playerName,
                     score: gp.score,
                     timeSec: elapsed,
                   );
+
+                  debugPrint('Score saved successfully!');
+
                   if (!mounted) return;
                   Navigator.of(context).pop();
+
+                  ScaffoldMessenger.of(context).clearSnackBars();
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Score saved to Leaderboard!'),
+                    SnackBar(
+                      content: Text('Score saved for $playerName!'),
                       backgroundColor: Colors.green,
+                      duration: const Duration(seconds: 2),
                     ),
                   );
-                } catch (e) {
+                } catch (e, stackTrace) {
+                  debugPrint('Error saving score: $e');
+                  debugPrint('Stack trace: $stackTrace');
+
                   if (!mounted) return;
+
+                  ScaffoldMessenger.of(context).clearSnackBars();
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text('Error saving score: $e'),
                       backgroundColor: Colors.red,
+                      duration: const Duration(seconds: 3),
                     ),
                   );
                 }
